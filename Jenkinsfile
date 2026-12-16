@@ -1,4 +1,3 @@
-
 pipeline {
     agent any
 
@@ -8,50 +7,63 @@ pipeline {
     }
 
     stages {
+
         stage('Checkout') {
             steps {
-                echo 'Checking out source code'
+                echo 'Checking out GitHub repository'
                 checkout scm
             }
         }
 
-        stage('Build') {
+        stage('Build and Test') {
             steps {
-                sh 'mvn clean compile'
+                sh 'mvn clean verify'
             }
         }
 
-        stage('Test') {
+        stage('SonarQube Analysis') {
             steps {
-                sh 'mvn test'
+                withSonarQubeEnv('SonarQube') {
+                    sh '''
+                        mvn org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
+                        -Dsonar.projectKey=JavaWebCalculator \
+                        -Dsonar.projectName=JavaWebCalculator
+                    '''
+                }
             }
         }
 
-        stage('Package') {
+        stage('Quality Gate') {
             steps {
-                sh 'mvn clean package'
+                timeout(time: 5, unit: 'MINUTES') {
+                    script {
+                        def qg = waitForQualityGate(
+                            abortPipeline: true
+                        )
+
+                        echo "Quality Gate Status: ${qg.status}"
+                    }
+                }
             }
         }
 
-        stage('Archive Artifacts') {
+        stage('Archive WAR') {
             steps {
-                archiveArtifacts artifacts: 'target/*.war',
-                                 fingerprint: true
+                archiveArtifacts(
+                    artifacts: 'target/*.war',
+                    fingerprint: true
+                )
             }
         }
     }
 
     post {
         success {
-            echo 'Build completed successfully!'
+            echo 'Build and SonarQube analysis successful!'
         }
 
         failure {
-            echo 'Build failed. Check console output.'
-        }
-
-        always {
-            echo 'Pipeline execution completed.'
+            echo 'Pipeline failed. Check console output.'
         }
     }
 }
