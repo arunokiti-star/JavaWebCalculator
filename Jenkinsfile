@@ -1,3 +1,4 @@
+
 pipeline {
     agent any
 
@@ -6,28 +7,29 @@ pipeline {
         maven 'Maven-3.9.12'
     }
 
-    stages {
+    environment {
+        DOCKER_IMAGE = 'mrtechreddy/javawebcalculator'
+    }
 
+    stages {
         stage('Checkout') {
             steps {
-                echo 'Checking out GitHub repository'
                 checkout scm
             }
         }
 
-        stage('Build and Test') {
+        stage('Build') {
             steps {
-                sh 'mvn clean verify'
+                sh 'mvn clean package'
             }
         }
 
-        stage('SonarQube Analysis') {
+        stage('SonarQube') {
             steps {
                 withSonarQubeEnv('SonarQube') {
                     sh '''
                         mvn org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
-                        -Dsonar.projectKey=JavaWebCalculator \
-                        -Dsonar.projectName=JavaWebCalculator
+                        -Dsonar.projectKey=JavaWebCalculator
                     '''
                 }
             }
@@ -36,34 +38,27 @@ pipeline {
         stage('Quality Gate') {
             steps {
                 timeout(time: 5, unit: 'MINUTES') {
-                    script {
-                        def qg = waitForQualityGate(
-                            abortPipeline: true
-                        )
-
-                        echo "Quality Gate Status: ${qg.status}"
-                    }
+                    waitForQualityGate abortPipeline: true
                 }
             }
         }
 
-        stage('Archive WAR') {
+        stage('Docker Build & Push') {
             steps {
-                archiveArtifacts(
-                    artifacts: 'target/*.war',
-                    fingerprint: true
-                )
+                script {
+                    docker.withRegistry(
+                        'https://index.docker.io/v1/',
+                        'dockerhub-creds'
+                    ) {
+                        def image = docker.build(
+                            "${DOCKER_IMAGE}:${BUILD_NUMBER}"
+                        )
+
+                        image.push()
+                        image.push('latest')
+                    }
+                }
             }
-        }
-    }
-
-    post {
-        success {
-            echo 'Build and SonarQube analysis successful!'
-        }
-
-        failure {
-            echo 'Pipeline failed. Check console output.'
         }
     }
 }
