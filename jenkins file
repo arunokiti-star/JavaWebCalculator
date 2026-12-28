@@ -11,8 +11,8 @@ pipeline {
 
         stage('Checkout') {
             steps {
-                git branch: 'master',
-                    url: 'https://github.com/mrtechreddy/JavaWebCalculator.git'
+                git branch: 'feature/calculator-update',
+                    url: 'https://github.com/arunokiti-star/JavaWebCalculator.git'
             }
         }
 
